@@ -220,9 +220,21 @@
           <h3>Choose a mode</h3><p>Pick how you want to hit the water.</p>
           <div class="menu-actions">
             <button class="menu-btn primary" id="local-play-btn"><span>🏄 LOCAL PLAY</span><small>Play now →</small></button>
-            <button class="menu-btn" id="online-play-btn"><span>🌐 ONLINE VERSUS</span><small>Coming soon</small></button>
+            <button class="menu-btn" id="online-play-btn"><span>🌐 ONLINE VERSUS</span><small>Play with a friend →</small></button>
           </div>
-          <p id="online-note" class="menu-note" style="display:none;margin-top:14px">Online Versus is not connected yet. Local Play is ready!</p>
+          <p id="online-note" class="menu-note" style="display:none;margin-top:14px">Online connection is being prepared.</p>
+        </div>
+        <div id="online-panel" class="menu-panel">
+          <button class="menu-back" data-back>← BACK</button>
+          <h3>Online Versus</h3>
+          <p>Create a room and share its code with a friend, or join their room.</p>
+          <label style="display:block;margin:10px 0 6px;font-weight:700">Your name</label>
+          <input id="online-player-name" maxlength="16" value="Surfer" style="width:100%;padding:12px;border-radius:9px;border:1px solid #64748b;background:#0f2035;color:white;margin-bottom:12px">
+          <button class="menu-btn primary" id="create-room-btn">CREATE ROOM</button>
+          <label style="display:block;margin:14px 0 6px;font-weight:700">Room code</label>
+          <input id="online-room-code" maxlength="6" placeholder="ENTER 6-LETTER CODE" style="width:100%;padding:12px;border-radius:9px;border:1px solid #64748b;background:#0f2035;color:white;text-transform:uppercase;margin-bottom:10px">
+          <button class="menu-btn" id="join-room-btn">JOIN ROOM</button>
+          <div id="online-status" class="menu-note" style="margin-top:14px">Connect to the SurfShot server to play.</div>
         </div>
         <div id="team-panel" class="menu-panel">
           <button class="menu-back" data-back>← BACK</button>
@@ -323,6 +335,7 @@
 
   <div id="error-overlay"></div>
 
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
   <script>
     (function () {
       if (!window.THREE) {
@@ -1035,6 +1048,107 @@ f 55/168/42 52/167/42 51/166/42 56/165/42`;
       });
       const localPlayButton = document.getElementById('local-play-btn');
       if (localPlayButton) localPlayButton.addEventListener('click', () => showMenuPanel('team-panel'));
+
+      // SurfShot Online: room creation/joining and remote-surfer position sync.
+      // The deployed Render URL will be inserted here after the server is published.
+      const SURFSHOT_SERVER_URL = 'PASTE_RENDER_SERVER_URL_HERE';
+      let onlineSocket = null;
+      let onlineRoomCode = '';
+      let onlinePlayerId = '';
+      let onlineActive = false;
+      let remoteEntity = null;
+      let latestRemoteState = null;
+      let lastNetworkSend = 0;
+      const onlineStatus = document.getElementById('online-status');
+      const onlineName = document.getElementById('online-player-name');
+      const roomCodeInput = document.getElementById('online-room-code');
+
+      function setOnlineStatus(message) {
+        if (onlineStatus) onlineStatus.textContent = message;
+      }
+      function connectOnline() {
+        if (typeof io === 'undefined') {
+          setOnlineStatus('Connection library did not load. Check your internet connection and reload.');
+          return false;
+        }
+        if (SURFSHOT_SERVER_URL === 'PASTE_RENDER_SERVER_URL_HERE') {
+          setOnlineStatus('The game files are ready, but the server has not been published on Render yet.');
+          return false;
+        }
+        if (onlineSocket && onlineSocket.connected) return true;
+        onlineSocket = io(SURFSHOT_SERVER_URL, { transports: ['websocket', 'polling'] });
+        setOnlineStatus('Connecting to SurfShot server...');
+        onlineSocket.on('connect', () => setOnlineStatus('Connected! Create a room or join with a code.'));
+        onlineSocket.on('connect_error', () => setOnlineStatus('Could not reach the server. It may be waking up; try again in a moment.'));
+        onlineSocket.on('room-created', data => {
+          onlineRoomCode = data.code;
+          onlinePlayerId = data.playerId;
+          roomCodeInput.value = data.code;
+          setOnlineStatus('Room created! Share code ' + data.code + ' with your friend. Waiting for player 2...');
+        });
+        onlineSocket.on('room-joined', data => {
+          onlineRoomCode = data.code;
+          onlinePlayerId = data.playerId;
+          setOnlineStatus('Joined room ' + data.code + '. Waiting for the match...');
+        });
+        onlineSocket.on('room-ready', data => {
+          onlineRoomCode = data.code;
+          onlinePlayerId = data.playerId;
+          playerTeam = data.team;
+          startOnlineMatch(data.opponent);
+        });
+        onlineSocket.on('player-state', data => {
+          if (data.playerId !== onlinePlayerId) latestRemoteState = data.state;
+        });
+        onlineSocket.on('player-left', () => {
+          latestRemoteState = null;
+          if (remoteEntity) {
+            scene.remove(remoteEntity.visual.root);
+            remoteEntity = null;
+          }
+          setOnlineStatus('Your friend disconnected. You can wait for them to reconnect or return to the menu.');
+        });
+        onlineSocket.on('room-error', data => setOnlineStatus(data.message || 'Could not join that room.'));
+        return true;
+      }
+      function startOnlineMatch(opponent) {
+        blueScore = 0; redScore = 0;
+        blueScoreEl.textContent = '0'; redScoreEl.textContent = '0';
+        resetPositions();
+        if (remoteEntity) scene.remove(remoteEntity.visual.root);
+        const remoteTeam = playerTeam === 'blue' ? 'red' : 'blue';
+        remoteEntity = createEntity(remoteTeam, false, remoteTeam === 'blue' ? -14 : 14, 0, 0);
+        remoteEntity.isRemote = true;
+        remoteEntity.visual.boostFlame.visible = false;
+        latestRemoteState = null;
+        onlineActive = true;
+        menuRoot.style.display = 'none';
+        document.body.classList.remove('menu-open');
+        showTrickPopup('ONLINE MATCH!');
+        setOnlineStatus('Playing online with ' + (opponent && opponent.name ? opponent.name : 'your friend') + '!');
+      }
+      const onlineButton = document.getElementById('online-play-btn');
+      if (onlineButton) onlineButton.addEventListener('click', () => {
+        showMenuPanel('online-panel');
+        connectOnline();
+      });
+      document.getElementById('create-room-btn').addEventListener('click', () => {
+        if (!connectOnline()) return;
+        const name = (onlineName.value || 'Surfer').trim().slice(0,16) || 'Surfer';
+        onlineSocket.emit('create-room', { name });
+        setOnlineStatus('Creating your room...');
+      });
+      document.getElementById('join-room-btn').addEventListener('click', () => {
+        if (!connectOnline()) return;
+        const code = (roomCodeInput.value || '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{6}$/.test(code)) {
+          setOnlineStatus('Enter the 6-character room code from your friend.');
+          return;
+        }
+        const name = (onlineName.value || 'Surfer').trim().slice(0,16) || 'Surfer';
+        onlineSocket.emit('join-room', { code, name });
+        setOnlineStatus('Joining room ' + code + '...');
+      });
       function beginLocalBotMatch(team) {
         playerTeam = team;
         blueScore = 0;
@@ -1531,6 +1645,39 @@ f 55/168/42 52/167/42 51/166/42 56/165/42`;
           const sway = Math.sin(elapsedTime * 7 + ent.pos.x) * 0.14;
           ent.visual.leftArmPivot.rotation.z = 0.25 + sway;
           ent.visual.rightArmPivot.rotation.z = -0.25 - sway;
+        }
+
+        // Render the other player from the latest server snapshot.
+        if (remoteEntity && latestRemoteState) {
+          const s = latestRemoteState;
+          remoteEntity.pos.lerp(new THREE.Vector3(s.x || 0, s.y || 0, s.z || 0), 0.35);
+          remoteEntity.yaw = Number(s.yaw) || 0;
+          remoteEntity.pitch = Number(s.pitch) || 0;
+          remoteEntity.roll = Number(s.roll) || 0;
+          remoteEntity.onWater = s.onWater !== false;
+          remoteEntity.visual.root.position.copy(remoteEntity.pos);
+          remoteEntity.visual.root.rotation.order = 'YXZ';
+          remoteEntity.visual.root.rotation.set(remoteEntity.pitch, remoteEntity.yaw, remoteEntity.roll);
+          const spinX = Number(s.airSpinX) || 0;
+          const spinZ = Number(s.airSpinZ) || 0;
+          const boardTurn = Number(s.boardTrickAngle) || 0;
+          remoteEntity.visual.bodyPivot.rotation.set(spinX, Math.PI / 2 + (remoteEntity.onWater ? 0 : boardTurn), spinZ);
+          remoteEntity.visual.board.rotation.set(spinX, remoteEntity.onWater ? 0 : boardTurn, spinZ);
+          remoteEntity.visual.leftLegPivot.rotation.x = remoteEntity.onWater ? 0.22 : 0.30;
+          remoteEntity.visual.rightLegPivot.rotation.x = remoteEntity.onWater ? 0.22 : 0.30;
+        }
+        if (onlineActive && onlineSocket && onlineSocket.connected && playerEntity && now - lastNetworkSend > 50) {
+          lastNetworkSend = now;
+          onlineSocket.emit('player-state', {
+            code: onlineRoomCode,
+            state: {
+              x: playerEntity.pos.x, y: playerEntity.pos.y, z: playerEntity.pos.z,
+              yaw: playerEntity.yaw, pitch: playerEntity.pitch, roll: playerEntity.roll,
+              onWater: playerEntity.onWater,
+              airSpinX: playerEntity.airSpinX, airSpinZ: playerEntity.airSpinZ,
+              boardTrickAngle: playerEntity.boardTrickAngle
+            }
+          });
         }
 
         ballState.vel.y -= 18.5 * dt;
