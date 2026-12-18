@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minecraft Sörf Arenası — 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b192c; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: #f8fafc;
+    }
+    #skin-art-canvas { width: 100%; max-width: 320px; aspect-ratio: 1; display:block; background:#c68642; border:2px solid rgba(255,255,255,.25); border-radius:10px; cursor:crosshair; touch-action:none; image-rendering:pixelated; }
+    .skin-art-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 14px; }
+    .skin-art-tools input, .skin-art-tools button { background:#1e293b; color:#fff; border:1px solid #64748b; border-radius:7px; padding:7px; }
+    #game-canvas {
+      display: block; width: 100vw; height: 100vh; cursor: crosshair;
+    }
+    #hud-top {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 14px;
+      background: rgba(10, 18, 32, 0.78); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 14px;
+      padding: 10px 20px; z-index: 10; box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    .team-badge {
+      display: flex; align-items: center; gap: 10px;
+      padding: 6px 14px; border-radius: 10px; font-weight: 700; font-size: 15px;
+    }
+    .blue-team { background: rgba(27, 73, 171, 0.35); border: 1px solid #3b6fe0; }
+    .red-team { background: rgba(176, 35, 35, 0.35); border: 1px solid #e04848; }
+    .score-num { font-size: 24px; font-weight: 800; line-height: 1; }
+    .vs-divider { font-size: 12px; letter-spacing: 2px; opacity: 0.65; font-weight: 700; }
+    .hud-btn {
+      background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .hud-btn:hover { background: rgba(255,255,255,0.2); }
+    .hud-btn:active { transform: scale(0.97); }
+
+    #wave-banner {
+      position: fixed; top: 82px; left: 50%; transform: translateX(-50%);
+      padding: 8px 18px; border-radius: 999px; font-weight: 800; font-size: 13px;
+      letter-spacing: 0.6px; z-index: 10; pointer-events: none;
+      background: rgba(14, 165, 233, 0.22); border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #bae6fd; opacity: 0.65; transition: all 0.15s ease;
+    }
+    #wave-banner.ready {
+      opacity: 1; background: rgba(34, 197, 94, 0.32);
+      border-color: #4ade80; color: #dcfce7;
+      box-shadow: 0 0 24px rgba(74, 222, 128, 0.45);
+      transform: translateX(-50%) scale(1.05);
+    }
+
+    #trick-popup {
+      position: fixed; top: 26%; left: 50%; transform: translate(-50%, -50%) scale(0.85);
+      font-size: 28px; font-weight: 900; letter-spacing: 1px;
+      color: #fde047; text-shadow: 0 4px 18px rgba(0,0,0,0.85);
+      pointer-events: none; opacity: 0; z-index: 15;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      text-align: center;
+    }
+    #trick-popup.show {
+      opacity: 1; transform: translate(-50%, -50%) scale(1);
+    }
+
+    #controls-box {
+      position: fixed; bottom: 16px; left: 16px; z-index: 10;
+      background: rgba(10, 18, 32, 0.78); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 12px;
+      padding: 12px 15px; font-size: 12px; line-height: 1.65; max-width: 340px;
+    }
+    #controls-box h3 { font-size: 13px; margin-bottom: 5px; color: #93c5fd; }
+    .key-tag {
+      display: inline-block; background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.24); border-radius: 5px;
+      padding: 0 6px; font-weight: 700; font-size: 11px; color: #fff;
+    }
+
+    #stamina-box {
+      position: fixed; bottom: 18px; right: 18px; z-index: 10;
+      width: 230px; background: rgba(10, 18, 32, 0.82); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 12px 14px;
+    }
+    .stamina-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; font-weight: 700; margin-bottom: 7px;
+    }
+    #stamina-val { color: #38bdf8; font-size: 14px; }
+    .stamina-track {
+      width: 100%; height: 13px; background: rgba(255,255,255,0.12);
+      border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.15);
+    }
+    #stamina-fill {
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc);
+      transition: width 0.06s linear;
+    }
+
+    #error-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(20, 6, 6, 0.94);
+      color: #fecaca; z-index: 99; padding: 28px; font-family: monospace; white-space: pre-wrap;
+    }
+
+    #main-menu {
+      position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+      padding: 24px; background: linear-gradient(135deg, rgba(4,13,30,.88), rgba(3,40,66,.72));
+      backdrop-filter: blur(7px);
+    }
+    #menu-shell {
+      width: min(100%, 980px); min-height: 560px; display: grid;
+      grid-template-columns: 1.05fr .95fr; overflow: hidden;
+      border: 1px solid rgba(125,211,252,.32); border-radius: 28px;
+      background: linear-gradient(145deg, rgba(8,23,44,.96), rgba(7,47,70,.94));
+      box-shadow: 0 28px 90px rgba(0,0,0,.55);
+    }
+    #menu-hero { padding: 54px 44px; display:flex; flex-direction:column; justify-content:center;
+      background: radial-gradient(ellipse at 25% 20%, rgba(14,165,233,.30), transparent 58%),
+                  linear-gradient(145deg, rgba(14,116,144,.16), transparent); }
+    .menu-kicker { color:#7dd3fc; font-size:12px; font-weight:900; letter-spacing:4px; }
+    #menu-hero h1 { font-size: clamp(42px,7vw,76px); line-height:.95; letter-spacing:-3px;
+      margin:16px 0; text-shadow:0 8px 30px rgba(0,0,0,.4); }
+    #menu-hero h1 span { color:#38bdf8; }
+    #menu-hero p { max-width:360px; color:#c5d8e8; line-height:1.7; font-size:15px; }
+    .menu-mark { margin-top:32px; display:flex; gap:9px; align-items:center; color:#bae6fd;
+      font-size:11px; font-weight:800; letter-spacing:1.5px; }
+    .menu-mark i { width:8px;height:8px;border-radius:50%;background:#38bdf8;box-shadow:0 0 16px #38bdf8; }
+    #menu-content { padding:34px; display:flex; flex-direction:column; justify-content:center; }
+    #menu-content h2 { font-size:25px; margin-bottom:7px; }
+    #menu-subtitle { color:#94a3b8; font-size:13px; margin-bottom:24px; }
+    .menu-actions { display:grid; gap:11px; }
+    .menu-btn { width:100%; padding:16px 18px; border-radius:13px; border:1px solid rgba(148,190,220,.2);
+      color:#f8fafc; background:rgba(255,255,255,.065); text-align:left; cursor:pointer;
+      font-size:15px; font-weight:800; transition:.16s ease; display:flex; justify-content:space-between; align-items:center; }
+    .menu-btn:hover { transform:translateY(-2px); border-color:#38bdf8; background:rgba(14,165,233,.18); }
+    .menu-btn.primary { background:linear-gradient(100deg,#0284c7,#0e7490); border-color:#38bdf8; }
+    .menu-btn small { color:#bae6fd; font-size:11px; font-weight:600; }
+    .menu-panel { display:none; }
+    .menu-panel.active { display:block; }
+    .menu-back { border:0; background:none; color:#7dd3fc; font-weight:800; cursor:pointer; padding:0 0 18px; }
+    .menu-panel h3 { font-size:24px; margin-bottom:7px; }
+    .menu-panel p { color:#a9bfd0; font-size:13px; line-height:1.6; margin-bottom:18px; }
+    .menu-choice { display:flex; gap:9px; flex-wrap:wrap; margin:12px 0 22px; }
+    .choice-btn { padding:10px 13px; border-radius:10px; color:#e2e8f0; background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.16); cursor:pointer; font-weight:700; }
+    .choice-btn.selected { border-color:#38bdf8; background:rgba(14,165,233,.25); box-shadow:0 0 0 1px #38bdf8 inset; }
+    .control-list { display:grid; gap:8px; max-height:330px; overflow:auto; }
+    .control-row { display:flex; justify-content:space-between; gap:12px; padding:9px 11px;
+      border-radius:9px; background:rgba(255,255,255,.055); color:#dbeafe; font-size:12px; }
+    .control-row b { color:#7dd3fc; white-space:nowrap; }
+    .team-pick-btn { flex:1; min-width:130px; padding:18px 14px; border-radius:13px; color:#fff; font-weight:900; font-size:15px; cursor:pointer; border:2px solid transparent; }
+    .team-pick-btn.blue { background:linear-gradient(135deg,#1d4ed8,#0e7490); }
+    .team-pick-btn.red { background:linear-gradient(135deg,#b91c1c,#7f1d1d); }
+    .team-pick-btn:hover { transform:translateY(-2px); filter:brightness(1.15); }
+    .menu-note { padding:14px; border:1px solid rgba(125,211,252,.22); border-radius:12px;
+      background:rgba(14,165,233,.08); color:#cbd5e1; font-size:13px; line-height:1.6; }
+    #menu-content .menu-btn + .menu-btn { margin-top:0; }
+    body.menu-open #hud-top, body.menu-open #wave-banner, body.menu-open #trick-popup,
+    body.menu-open #controls-box, body.menu-open #stamina-box { display:none !important; }
+    body.menu-open #game-canvas { filter:blur(2px) brightness(.55); }
+    @media(max-width:720px) {
+      #menu-shell { grid-template-columns:1fr; min-height:0; max-height:94vh; overflow:auto; }
+      #menu-hero { padding:28px 28px 18px; }
+      #menu-hero h1 { font-size:48px; }
+      #menu-content { padding:24px 28px 30px; }
+      .menu-mark { margin-top:14px; }
+    }
+
+  </style>
+  <script>
+    window.addEventListener('error', function (ev) {
+      var box = document.getElementById('error-overlay');
+      if (box) {
+        box.style.display = 'block';
+        box.textContent = 'Hata Yakalandı:\n' + (ev.message || '') + '\n' + (ev.error && ev.error.stack ? ev.error.stack : '');
+      }
+    });
+    window.addEventListener('unhandledrejection', function (ev) {
+      var box = document.getElementById('error-overlay');
+      if (box) {
+        box.style.display = 'block';
+        box.textContent = 'Promise Hatası:\n' + (ev.reason && ev.reason.stack ? ev.reason.stack : String(ev.reason));
+      }
+    });
+  </script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    if (!window.THREE) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';
+      document.head.appendChild(s);
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="main-menu">
+    <div id="menu-shell">
+      <section id="menu-hero">
+        <div class="menu-kicker">RIDE THE WAVE</div>
+        <h1>SURF<span>SHOT</span></h1>
+        <p>Ride the waves, launch into the air and pull off huge tricks. Your next session starts here.</p>
+        <div class="menu-mark"><i></i> ARCADE SURF • LOCAL ARENA</div>
+      </section>
+      <section id="menu-content">
+        <div id="home-panel" class="menu-panel active">
+          <h2>Main Menu</h2><div id="menu-subtitle">Choose your next move.</div>
+          <div class="menu-actions">
+            <button class="menu-btn primary" data-panel="play-panel"><span>▶ &nbsp; PLAY</span><small>Start a session →</small></button>
+            <button class="menu-btn" data-panel="customize-panel"><span>✦ &nbsp; CUSTOMIZE</span><small>Make it yours →</small></button>
+            <button class="menu-btn" data-panel="settings-panel"><span>⚙ &nbsp; SETTINGS</span><small>View controls →</small></button>
+            <button class="menu-btn" data-panel="shop-panel"><span>▣ &nbsp; SHOP</span><small>Coming soon →</small></button>
+          </div>
+        </div>
+        <div id="play-panel" class="menu-panel">
+          <button class="menu-back" data-back>← MAIN MENU</button>
+          <h3>Choose a mode</h3><p>Pick how you want to hit the water.</p>
+          <div class="menu-actions">
+            <button class="menu-btn primary" id="local-play-btn"><span>🏄 LOCAL PLAY</span><small>Play now →</small></button>
+            <button class="menu-btn" id="online-play-btn"><span>🌐 ONLINE VERSUS</span><small>Coming soon</small></button>
+          </div>
+          <p id="online-note" class="menu-note" style="display:none;margin-top:14px">Online Versus is not connected yet. Local Play is ready!</p>
+        </div>
+        <div id="team-panel" class="menu-panel">
+          <button class="menu-back" data-back>← BACK</button>
+          <h3>Choose your team</h3><p>Select Blue or Red before the bot match begins.</p>
+          <div class="menu-choice">
+            <button class="team-pick-btn blue" id="pick-blue-team">🔵 BLUE TEAM</button>
+            <button class="team-pick-btn red" id="pick-red-team">🔴 RED TEAM</button>
+          </div>
+        </div>
+        <div id="customize-panel" class="menu-panel">
+          <button class="menu-back" data-back>← MAIN MENU</button>
+          <h3>Customize</h3><p>Choose the look of your surfer and board. Changes apply to the next session.</p>
+          <b>CHARACTER</b><div class="menu-choice" id="character-choices">
+            <button class="choice-btn selected" data-skin="#c68642">Classic</button>
+            <button class="choice-btn" data-skin="#f1c27d">Sand</button>
+            <button class="choice-btn" data-skin="#8d5524">Bronze</button>
+            <button class="choice-btn" data-skin="#e0ac69">Warm</button>
+          </div>
+          <b>DRAW ON YOUR SKIN</b>
+          <p class="menu-note" style="margin:5px 0 8px">Draw designs on the character's skin. Shorts/underwear are protected and won't be painted.</p>
+          <canvas id="skin-art-canvas" width="256" height="256" aria-label="Skin drawing canvas"></canvas>
+          <div class="skin-art-tools">
+            <label>Color <input id="skin-art-color" type="color" value="#ffdf00" /></label>
+            <label>Brush <input id="skin-art-size" type="range" min="2" max="32" value="10" /></label>
+            <button type="button" id="skin-art-eraser">Eraser</button>
+            <button type="button" id="skin-art-clear">Clear</button>
+          </div>
+          <b>BOARD</b><div class="menu-choice" id="board-choices">
+            <button class="choice-btn selected" data-board="#1B49AB">Ocean Blue</button>
+            <button class="choice-btn" data-board="#e04848">Coral Red</button>
+            <button class="choice-btn" data-board="#16a34a">Tropical</button>
+            <button class="choice-btn" data-board="#9333ea">Neon Purple</button>
+            <button class="choice-btn" data-board="#f59e0b">Sunset</button>
+          </div>
+          <button class="menu-btn primary" id="customize-done">DONE <small>← Back</small></button>
+        </div>
+        <div id="settings-panel" class="menu-panel">
+          <button class="menu-back" data-back>← MAIN MENU</button>
+          <h3>Settings & Controls</h3><p>Controls are shown here instead of taking up space during gameplay.</p>
+          <div class="control-list">
+            <div class="control-row"><span>Move forward / backward</span><b>W / S</b></div>
+            <div class="control-row"><span>Turn left / right</span><b>A / D</b></div>
+            <div class="control-row"><span>Air roll</span><b>Q / E</b></div>
+            <div class="control-row"><span>Ground boost / air flight</span><b>Left Shift</b></div>
+            <div class="control-row"><span>Jump / directional flip</span><b>Left Click</b></div>
+            <div class="control-row"><span>Big wave trick</span><b>Space</b></div>
+            <div class="control-row"><span>Ball camera</span><b>C / Right Click</b></div>
+          </div>
+        </div>
+        <div id="shop-panel" class="menu-panel">
+          <button class="menu-back" data-back>← MAIN MENU</button>
+          <h3>Shop</h3><p>Browse the shop area. Items and purchases are not available yet.</p>
+          <div class="menu-note">🛍️ The SurfShot shop is under construction. Check back in a future update!</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+
+  <div id="hud-top">
+    <div class="team-badge blue-team">
+      <span>MAVİ</span>
+      <span id="blue-score" class="score-num">0</span>
+    </div>
+    <span class="vs-divider">VS</span>
+    <div class="team-badge red-team">
+      <span id="red-score" class="score-num">0</span>
+      <span>KIRMIZI</span>
+    </div>
+    <button id="switch-team-btn" class="hud-btn">Takım Değiştir</button>
+    <button id="cam-mode-btn" class="hud-btn">Kamera: Serbest</button>
+    <button id="reset-btn" class="hud-btn">Sıfırla</button>
+  </div>
+
+  <div id="wave-banner">BÜYÜK DALGA BEKLENİYOR...</div>
+  <div id="trick-popup">TRICK! +100% STAMINA</div>
+
+  <div id="controls-box" style="display:none">
+    <h3>Kontroller</h3>
+    <div><span class="key-tag">W</span> / <span class="key-tag">S</span> : Havada X ekseninde serbest dönüş</div>
+    <div><span class="key-tag">A</span> / <span class="key-tag">D</span> : Sola / Sağa Dön</div>
+    <div><span class="key-tag">Q</span> / <span class="key-tag">E</span> : Havada Z ekseninde serbest dönüş Sola / Sağa 360° Dönüş</div>
+    <div><span class="key-tag">Sol Shift</span> : Yerde Boost, havada Stamina ile Uçuş</div>
+    <div><span class="key-tag">Sol Tık</span> : Zıpla / Havada Yönlü Flip</div>
+    <div><span class="key-tag">Space</span> : Büyük Dalga Üstünde <b>TRICK</b> (%100 Stamina + Sıçrama)</div>
+    <div><span class="key-tag">C</span> veya <span class="key-tag">Sağ Tık</span> : Top Kamerası Aç/Kapat</div>
+  </div>
+
+  <div id="stamina-box">
+    <div class="stamina-header">
+      <span>STAMİNA / BOOST</span>
+      <span id="stamina-val">100%</span>
+    </div>
+    <div class="stamina-track">
+      <div id="stamina-fill"></div>
+    </div>
+  </div>
+
+  <div id="error-overlay"></div>
+
+  <script>
+    (function () {
+      if (!window.THREE) {
+        var box = document.getElementById('error-overlay');
+        if (box) {
+          box.style.display = 'block';
+          box.textContent = 'Three.js kütüphanesi yüklenemedi. İnternet bağlantını veya tarayıcı reklam/script engelleyicisini kontrol et.';
+        }
+        return;
+      }
+
+      const BLUE_HEX = '#1B49AB';
+      const RED_HEX  = '#B02323';
+
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0c1d36);
+      scene.fog = new THREE.FogExp2(0x0c1d36, 0.0085);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 260);
+
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 1.2);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      dirLight.position.set(28, 45, 22);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 140;
+      const d = 42;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // Pürüzsüz su yüzeyi
+      const ARENA_W = 64;
+      const ARENA_D = 42;
+      const waterGeo = new THREE.PlaneGeometry(ARENA_W, ARENA_D, 80, 56);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterPosBase = new Float32Array(waterGeo.attributes.position.array);
+
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        roughness: 0.18,
+        metalness: 0.22,
+        flatShading: false
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.receiveShadow = true;
+      scene.add(waterMesh);
+
+      // Kaleler
+      function createGoal(teamColorHex, xPos) {
+        const g = new THREE.Group();
+        const frameMat = new THREE.MeshStandardMaterial({ color: teamColorHex, roughness: 0.4, metalness: 0.2 });
+        const postGeo = new THREE.BoxGeometry(0.6, 5.2, 0.6);
+        const crossGeo = new THREE.BoxGeometry(0.6, 0.6, 10.6);
+
+        const p1 = new THREE.Mesh(postGeo, frameMat);
+        p1.position.set(0, 2.6, -5.0);
+        const p2 = new THREE.Mesh(postGeo, frameMat);
+        p2.position.set(0, 2.6, 5.0);
+        const top = new THREE.Mesh(crossGeo, frameMat);
+        top.position.set(0, 5.0, 0);
+
+        g.add(p1, p2, top);
+        g.position.set(xPos, 0, 0);
+        scene.add(g);
+        return g;
+      }
+      createGoal(BLUE_HEX, -ARENA_W / 2 + 1.5);
+      createGoal(RED_HEX,  ARENA_W / 2 - 1.5);
+
+      function makePixelTex(drawFn, size) {
+        size = size || 16;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        drawFn(ctx, size);
+        const tex = new THREE.CanvasTexture(c);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      function createMinecraftBoard(teamHex) {
+        const boardGroup = new THREE.Group();
+        const baseColor = new THREE.Color(teamHex);
+        const accentColor = baseColor.clone().offsetHSL(0, 0.08, 0.22);
+        const darkColor = baseColor.clone().offsetHSL(0, 0.05, -0.22);
+
+        const matMain = new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.45, flatShading: true });
+        const matTrim = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.35, flatShading: true });
+        const matRail = new THREE.MeshStandardMaterial({ color: darkColor, roughness: 0.5, flatShading: true });
+
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 3.6), matMain);
+        deck.position.set(0, 0.14, 0);
+        deck.castShadow = true;
+        deck.receiveShadow = true;
+        boardGroup.add(deck);
+
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 3.2), matTrim);
+        stripe.position.set(0, 0.27, 0);
+        stripe.castShadow = true;
+        boardGroup.add(stripe);
+
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 0.75), matTrim);
+        nose.position.set(0, 0.32, 1.95);
+        nose.rotation.x = -0.26;
+        nose.castShadow = true;
+        boardGroup.add(nose);
+
+        const leftRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 3.1), matRail);
+        leftRail.position.set(-0.68, 0.15, 0);
+        const rightRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 3.1), matRail);
+        rightRail.position.set(0.68, 0.15, 0);
+        boardGroup.add(leftRail, rightRail);
+
+        return boardGroup;
+      }
+
+      // Shared skin artwork canvas. It is applied only to skin materials; shorts use trunkMat.
+      const skinArtCanvas = document.getElementById('skin-art-canvas');
+      const skinArtCtx = skinArtCanvas.getContext('2d');
+      skinArtCtx.fillStyle = '#c68642'; skinArtCtx.fillRect(0,0,256,256);
+      skinArtCtx.fillStyle = '#a4682c'; skinArtCtx.fillRect(0,200,256,56);
+
+      function createMinecraftSurfer(teamHex) {
+        const root = new THREE.Group();
+        const bodyPivot = new THREE.Group();
+        bodyPivot.position.set(0, 0.25, 0);
+        root.add(bodyPivot);
+
+        const board = createMinecraftBoard(teamHex);
+        board.position.set(0, 0, 0);
+        root.add(board);
+
+        // The rider stands sideways across the board, like a real surf stance.
+        bodyPivot.rotation.y = Math.PI / 2;
+
+        const skinTex = makePixelTex(function (ctx, size) {
+          ctx.fillStyle = '#c68642';
+          ctx.fillRect(0, 0, size, size);
+          ctx.fillStyle = '#a4682c';
+          ctx.fillRect(0, size * 0.78, size, size * 0.22);
+          ctx.drawImage(skinArtCanvas, 0, 0, size, size);
+        }, 256);
+        const faceTex = makePixelTex(function (ctx) {
+          ctx.fillStyle = '#c68642';
+          ctx.fillRect(0, 0, 16, 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(3, 6, 3, 3);
+          ctx.fillRect(10, 6, 3, 3);
+          ctx.fillStyle = '#111827';
+          ctx.fillRect(4, 6, 2, 3);
+          ctx.fillRect(11, 6, 2, 3);
+          ctx.fillStyle = '#29170b';
+          ctx.fillRect(5, 11, 6, 2);
+        });
+        const swimsuitTex = makePixelTex(function (ctx) {
+          ctx.fillStyle = teamHex;
+          ctx.fillRect(0, 0, 16, 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 2, 16, 2);
+          ctx.fillRect(0, 12, 16, 2);
+        });
+
+        skinTex.image = skinArtCanvas;
+        const skinMat = new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.6, flatShading: true });
+        const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.6, flatShading: true });
+        const trunkMat = new THREE.MeshStandardMaterial({ map: swimsuitTex, roughness: 0.45, flatShading: true });
+
+        const leftLegPivot = new THREE.Group();
+        leftLegPivot.position.set(-0.22, 0.72, 0);
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.72, 0.36), trunkMat);
+        leftLeg.position.set(0, -0.36, 0);
+        leftLeg.castShadow = true;
+        leftLegPivot.add(leftLeg);
+
+        const rightLegPivot = new THREE.Group();
+        rightLegPivot.position.set(0.22, 0.72, 0);
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.72, 0.36), trunkMat);
+        rightLeg.position.set(0, -0.36, 0);
+        rightLeg.castShadow = true;
+        rightLegPivot.add(rightLeg);
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.44), skinMat);
+        torso.position.set(0, 1.14, 0);
+        torso.castShadow = true;
+
+        const waistBand = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.22, 0.48), trunkMat);
+        waistBand.position.set(0, 0.76, 0);
+
+        const leftArmPivot = new THREE.Group();
+        leftArmPivot.position.set(-0.62, 1.46, 0);
+        const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.78, 0.32), skinMat);
+        leftArm.position.set(0, -0.32, 0.14);
+        leftArm.rotation.x = -0.35;
+        leftArm.rotation.z = 0.25;
+        leftArm.castShadow = true;
+        leftArmPivot.add(leftArm);
+
+        const rightArmPivot = new THREE.Group();
+        rightArmPivot.position.set(0.62, 1.46, 0);
+        const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.78, 0.32), skinMat);
+        rightArm.position.set(0, -0.32, 0.14);
+        rightArm.rotation.x = -0.35;
+        rightArm.rotation.z = -0.25;
+        rightArm.castShadow = true;
+        rightArmPivot.add(rightArm);
+
+        const headMats = [skinMat, skinMat, skinMat, skinMat, faceMat, skinMat];
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.76, 0.76), headMats);
+        head.position.set(0, 1.96, 0);
+        head.castShadow = true;
+
+        bodyPivot.add(leftLegPivot, rightLegPivot, torso, waistBand, leftArmPivot, rightArmPivot, head);
+
+        const boostFlame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.42, 1.5, 6),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+        );
+        boostFlame.rotation.x = -Math.PI / 2;
+        boostFlame.position.set(0, 0.2, -2.35);
+        boostFlame.visible = false;
+        root.add(boostFlame);
+
+        return { root, bodyPivot, board, leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot, boostFlame };
+      }
+
+      // Uploaded Blockbench OBJ model, embedded so the game remains a single HTML file.
+      const ballObjText = `# Made in Blockbench 5.2.4
+
+o cube
+v 0.25 0.5625 0.375
+v 0.25 0.5625 -0.0625
+v 0.25 0.125 0.375
+v 0.25 0.125 -0.0625
+v -0.1875 0.5625 -0.0625
+v -0.1875 0.5625 0.375
+v -0.1875 0.125 -0.0625
+v -0.1875 0.125 0.375
+vt 0 1
+vt 0.4375 1
+vt 0.4375 0.5625
+vt 0 0.5625
+vt 0 1
+vt 0.4375 1
+vt 0.4375 0.5625
+vt 0 0.5625
+vt 0 1
+vt 0.4375 1
+vt 0.4375 0.5625
+vt 0 0.5625
+vt 0 1
+vt 0.4375 1
+vt 0.4375 0.5625
+vt 0 0.5625
+vt 0 1
+vt 0.4375 1
+vt 0.4375 0.5625
+vt 0 0.5625
+vt 0 1
+vt 0.4375 1
+vt 0.4375 0.5625
+vt 0 0.5625
+vn 0 0 -1
+vn 1 0 0
+vn 0 0 1
+vn -1 0 0
+vn 0 1 0
+vn 0 -1 0
+usemtl none
+f 4/4/1 7/3/1 5/2/1 2/1/1
+f 3/8/2 4/7/2 2/6/2 1/5/2
+f 8/12/3 3/11/3 1/10/3 6/9/3
+f 7/16/4 8/15/4 6/14/4 5/13/4
+f 6/20/5 1/19/5 2/18/5 5/17/5
+f 7/24/6 4/23/6 3/22/6 8/21/6
+o cube
+v 0.1875 0.125 0.3125
+v 0.1875 0.125 0
+v 0.1875 0.0625 0.3125
+v 0.1875 0.0625 0
+v -0.125 0.125 0
+v -0.125 0.125 0.3125
+v -0.125 0.0625 0
+v -0.125 0.0625 0.3125
+vt 0 0.9375
+vt 0.3125 0.9375
+vt 0.3125 0.875
+vt 0 0.875
+vt 0 0.9375
+vt 0.3125 0.9375
+vt 0.3125 0.875
+vt 0 0.875
+vt 0 0.9375
+vt 0.3125 0.9375
+vt 0.3125 0.875
+vt 0 0.875
+vt 0 0.9375
+vt 0.3125 0.9375
+vt 0.3125 0.875
+vt 0 0.875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vn 0 0 -1
+vn 1 0 0
+vn 0 0 1
+vn -1 0 0
+vn 0 1 0
+vn 0 -1 0
+usemtl none
+f 12/28/7 15/27/7 13/26/7 10/25/7
+f 11/32/8 12/31/8 10/30/8 9/29/8
+f 16/36/9 11/35/9 9/34/9 14/33/9
+f 15/40/10 16/39/10 14/38/10 13/37/10
+f 14/44/11 9/43/11 10/42/11 13/41/11
+f 15/48/12 12/47/12 11/46/12 16/45/12
+o cube
+v 0.1875 0.5 0.4375
+v 0.1875 0.5 0.375
+v 0.1875 0.1875 0.4375
+v 0.1875 0.1875 0.375
+v -0.125 0.5 0.375
+v -0.125 0.5 0.4375
+v -0.125 0.1875 0.375
+v -0.125 0.1875 0.4375
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0.375 1
+vt 0.4375 1
+vt 0.4375 0.6875
+vt 0.375 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.0625 1
+vt 0.0625 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.9375
+vt 0 0.9375
+vt 0 0.625
+vt 0.3125 0.625
+vt 0.3125 0.5625
+vt 0 0.5625
+vn 0 0 -1
+vn 1 0 0
+vn 0 0 1
+vn -1 0 0
+vn 0 1 0
+vn 0 -1 0
+usemtl none
+f 20/52/13 23/51/13 21/50/13 18/49/13
+f 19/56/14 20/55/14 18/54/14 17/53/14
+f 24/60/15 19/59/15 17/58/15 22/57/15
+f 23/64/16 24/63/16 22/62/16 21/61/16
+f 22/68/17 17/67/17 18/66/17 21/65/17
+f 23/72/18 20/71/18 19/70/18 24/69/18
+o cube
+v 0.1875 0.5 -0.0625
+v 0.1875 0.5 -0.125
+v 0.1875 0.1875 -0.0625
+v 0.1875 0.1875 -0.125
+v -0.125 0.5 -0.125
+v -0.125 0.5 -0.0625
+v -0.125 0.1875 -0.125
+v -0.125 0.1875 -0.0625
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0.375 1
+vt 0.4375 1
+vt 0.4375 0.6875
+vt 0.375 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.0625 1
+vt 0.0625 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.9375
+vt 0 0.9375
+vt 0 0.625
+vt 0.3125 0.625
+vt 0.3125 0.5625
+vt 0 0.5625
+vn 0 0 -1
+vn 1 0 0
+vn 0 0 1
+vn -1 0 0
+vn 0 1 0
+vn 0 -1 0
+usemtl none
+f 28/76/19 31/75/19 29/74/19 26/73/19
+f 27/80/20 28/79/20 26/78/20 25/77/20
+f 32/84/21 27/83/21 25/82/21 30/81/21
+f 31/88/22 32/87/22 30/86/22 29/85/22
+f 30/92/23 25/91/23 26/90/23 29/89/23
+f 31/96/24 28/95/24 27/94/24 32/93/24
+o cube
+v 0.3125 0.5 0.3125
+v 0.3125 0.5 0
+v 0.3125 0.1875 0.3125
+v 0.3125 0.1875 0
+v 0.25 0.5 0
+v 0.25 0.5 0.3125
+v 0.25 0.1875 0
+v 0.25 0.1875 0.3125
+vt 0.25 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0.25 0.6875
+vt 0.125 1
+vt 0.4375 1
+vt 0.4375 0.6875
+vt 0.125 0.6875
+vt 0 1
+vt 0.0625 1
+vt 0.0625 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.0625 1
+vt 0.0625 0.6875
+vt 0 0.6875
+vt 0 0.875
+vt 0.0625 0.875
+vt 0.0625 0.5625
+vt 0 0.5625
+vn 0 0 -1
+vn 1 0 0
+vn 0 0 1
+vn -1 0 0
+vn 0 1 0
+vn 0 -1 0
+usemtl none
+f 36/100/25 39/99/25 37/98/25 34/97/25
+f 35/104/26 36/103/26 34/102/26 33/101/26
+f 40/108/27 35/107/27 33/106/27 38/105/27
+f 39/112/28 40/111/28 38/110/28 37/109/28
+f 38/116/29 33/115/29 34/114/29 37/113/29
+f 39/120/30 36/119/30 35/118/30 40/117/30
+o cube
+v -0.1875 0.5 0.3125
+v -0.1875 0.5 0
+v -0.1875 0.1875 0.3125
+v -0.1875 0.1875 0
+v -0.25 0.5 0
+v -0.25 0.5 0.3125
+v -0.25 0.1875 0
+v -0.25 0.1875 0.3125
+vt 0.25 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0.25 0.6875
+vt 0.125 1
+vt 0.4375 1
+vt 0.4375 0.6875
+vt 0.125 0.6875
+vt 0 1
+vt 0.0625 1
+vt 0.0625 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.0625 1
+vt 0.0625 0.6875
+vt 0 0.6875
+vt 0 0.875
+vt 0.0625 0.875
+vt 0.0625 0.5625
+vt 0 0.5625
+vn 0 0 -1
+vn 1 0 0
+vn 0 0 1
+vn -1 0 0
+vn 0 1 0
+vn 0 -1 0
+usemtl none
+f 44/124/31 47/123/31 45/122/31 42/121/31
+f 43/128/32 44/127/32 42/126/32 41/125/32
+f 48/132/33 43/131/33 41/130/33 46/129/33
+f 47/136/34 48/135/34 46/134/34 45/133/34
+f 46/140/35 41/139/35 42/138/35 45/137/35
+f 47/144/36 44/143/36 43/142/36 48/141/36
+o cube
+v 0.1875 0.625 0.3125
+v 0.1875 0.625 0
+v 0.1875 0.0625 0.3125
+v 0.1875 0.0625 0
+v -0.125 0.625 0
+v -0.125 0.625 0.3125
+v -0.125 0.0625 0
+v -0.125 0.0625 0.3125
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.4375
+vt 0 0.4375
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.4375
+vt 0 0.4375
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.4375
+vt 0 0.4375
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.4375
+vt 0 0.4375
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vt 0 1
+vt 0.3125 1
+vt 0.3125 0.6875
+vt 0 0.6875
+vn 0 0 -1
+vn 1 0 0
+vn 0 0 1
+vn -1 0 0
+vn 0 1 0
+vn 0 -1 0
+usemtl none
+f 52/148/37 55/147/37 53/146/37 50/145/37
+f 51/152/38 52/151/38 50/150/38 49/149/38
+f 56/156/39 51/155/39 49/154/39 54/153/39
+f 55/160/40 56/159/40 54/158/40 53/157/40
+f 54/164/41 49/163/41 50/162/41 53/161/41
+f 55/168/42 52/167/42 51/166/42 56/165/42`;
+      function buildBallFromOBJ(objText, targetRadius) {
+        const verts = [];
+        const triangles = [];
+        for (const rawLine of objText.split(/\r?\n/)) {
+          const line = rawLine.trim();
+          if (line.startsWith('v ')) {
+            const p = line.split(/\s+/).slice(1, 4).map(Number);
+            if (p.length === 3 && p.every(Number.isFinite)) verts.push(p);
+          } else if (line.startsWith('f ')) {
+            const ids = line.split(/\s+/).slice(1).map(part => parseInt(part.split('/')[0], 10));
+            for (let i = 1; i < ids.length - 1; i++) triangles.push([ids[0], ids[i], ids[i + 1]]);
+          }
+        }
+        const positions = [];
+        for (const tri of triangles) for (const id of tri) {
+          const index = id > 0 ? id - 1 : verts.length + id;
+          if (verts[index]) positions.push(...verts[index]);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.computeVertexNormals();
+        geometry.computeBoundingBox();
+        const center = new THREE.Vector3();
+        geometry.boundingBox.getCenter(center);
+        geometry.translate(-center.x, -center.y, -center.z);
+        geometry.computeBoundingSphere();
+        const sourceRadius = Math.max(geometry.boundingSphere.radius, 0.0001);
+        const scale = targetRadius / sourceRadius;
+        geometry.scale(scale, scale, scale);
+        geometry.computeBoundingSphere();
+        const material = new THREE.MeshStandardMaterial({
+          color: 0xf8fafc, roughness: 0.32, metalness: 0.08, flatShading: true
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const group = new THREE.Group();
+        group.add(mesh);
+        // Physics radius is derived from the centered, scaled OBJ geometry.
+        return { group, radius: geometry.boundingSphere.radius };
+      }
+      const ballModel = buildBallFromOBJ(ballObjText, 1.65);
+      const ballRadius = ballModel.radius;
+      const ballMesh = ballModel.group;
+      scene.add(ballMesh);
+
+      const ballState = {
+        pos: new THREE.Vector3(0, ballRadius + 0.5, 0),
+        vel: new THREE.Vector3(0, 0, 0)
+      };
+
+      let playerTeam = 'blue';
+      let ballCam = false;
+
+      function createEntity(team, isPlayer, startX, startZ, yaw) {
+        const hex = team === 'blue' ? BLUE_HEX : RED_HEX;
+        const visual = createMinecraftSurfer(hex);
+        scene.add(visual.root);
+        return {
+          team: team,
+          isPlayer: isPlayer,
+          visual: visual,
+          pos: new THREE.Vector3(startX, 0, startZ),
+          vel: new THREE.Vector3(0, 0, 0),
+          yaw: yaw,
+          pitch: 0,
+          roll: 0,
+          onWater: true,
+          jumpsUsed: 0,
+          flipActive: false,
+          flipTimer: 0,
+          flipDuration: 0.42,
+          flipAxis: new THREE.Vector3(1, 0, 0),
+          flipDir: 1,
+          spin360Active: false,
+          spin360Timer: 0,
+          spin360Duration: 0.45,
+          spin360Axis: new THREE.Vector3(1, 0, 0),
+          spin360Dir: 1,
+          airSpinX: 0,
+          airSpinZ: 0,
+          boardTrickSpin: 0,
+          boardTrickAngle: 0,
+          boardTrickTilt: 0,
+          stamina: 100,
+          trickCooldown: 0
+        };
+      }
+
+      const entities = [];
+      let playerEntity = null;
+
+      function rebuildEntities() {
+        for (let i = 0; i < entities.length; i++) {
+          scene.remove(entities[i].visual.root);
+        }
+        entities.length = 0;
+
+        const pBlue = createEntity('blue', playerTeam === 'blue', -14, 4, 0);
+        const bBlue = createEntity('blue', false, -18, -6, 0);
+        const pRed  = createEntity('red',  playerTeam === 'red',  14, -4, 0);
+        const bRed  = createEntity('red',  false, 18, 6, 0);
+
+        entities.push(pBlue, bBlue, pRed, bRed);
+        playerEntity = playerTeam === 'blue' ? pBlue : pRed;
+      }
+
+      let blueScore = 0;
+      let redScore = 0;
+      const blueScoreEl = document.getElementById('blue-score');
+      const redScoreEl  = document.getElementById('red-score');
+      const waveBanner  = document.getElementById('wave-banner');
+      const trickPopup  = document.getElementById('trick-popup');
+      const staminaVal  = document.getElementById('stamina-val');
+      const staminaFill = document.getElementById('stamina-fill');
+
+      let trickPopupTimer = 0;
+      function showTrickPopup(text) {
+        trickPopup.textContent = text;
+        trickPopup.classList.add('show');
+        trickPopupTimer = 1.05;
+      }
+
+      function resetPositions() {
+        ballState.pos.set(0, ballRadius + 0.8, 0);
+        ballState.vel.set((Math.random() - 0.5) * 6, 5, (Math.random() - 0.5) * 6);
+        rebuildEntities();
+      }
+      resetPositions();
+
+      // Main menu flow: Local Play asks for a team, then starts the existing bot match.
+      const menuRoot = document.getElementById('main-menu');
+      const menuPanels = Array.from(document.querySelectorAll('.menu-panel'));
+      function showMenuPanel(id) {
+        menuPanels.forEach(panel => panel.classList.toggle('active', panel.id === id));
+      }
+      document.body.classList.add('menu-open');
+      document.querySelectorAll('[data-panel]').forEach(button => {
+        button.addEventListener('click', () => showMenuPanel(button.getAttribute('data-panel')));
+      });
+      document.querySelectorAll('[data-back]').forEach(button => {
+        button.addEventListener('click', () => showMenuPanel(button.closest('#team-panel') ? 'play-panel' : 'home-panel'));
+      });
+      const localPlayButton = document.getElementById('local-play-btn');
+      if (localPlayButton) localPlayButton.addEventListener('click', () => showMenuPanel('team-panel'));
+      function beginLocalBotMatch(team) {
+        playerTeam = team;
+        blueScore = 0;
+        redScore = 0;
+        blueScoreEl.textContent = '0';
+        redScoreEl.textContent = '0';
+        resetPositions();
+        menuRoot.style.display = 'none';
+        document.body.classList.remove('menu-open');
+      }
+      document.getElementById('pick-blue-team').addEventListener('click', () => beginLocalBotMatch('blue'));
+      document.getElementById('pick-red-team').addEventListener('click', () => beginLocalBotMatch('red'));
+      // Draw tool: the artwork is mapped only onto skinTex (head, torso and arms),
+      // never onto the separate shorts material.
+      const skinArtUi = document.getElementById('skin-art-canvas');
+      if (skinArtUi) {
+        const artCtx = skinArtUi.getContext('2d');
+        const colorInput = document.getElementById('skin-art-color');
+        const sizeInput = document.getElementById('skin-art-size');
+        let drawing = false, erasing = false, lastPoint = null;
+        const refreshSkinArt = () => {
+          scene.traverse(obj => {
+            if (obj.isMesh && obj.material) {
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach(mat => { if (mat.map && mat.map.image === skinArtCanvas) mat.map.needsUpdate = true; });
+            }
+          });
+        };
+        const pointFromEvent = e => {
+          const r = skinArtUi.getBoundingClientRect();
+          return {x:(e.clientX-r.left)*256/r.width, y:(e.clientY-r.top)*256/r.height};
+        };
+        const paint = (a,b) => {
+          skinArtCtx.save(); skinArtCtx.lineCap='round'; skinArtCtx.lineJoin='round';
+          skinArtCtx.strokeStyle = erasing ? 'rgba(0,0,0,0)' : colorInput.value;
+          skinArtCtx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
+          skinArtCtx.lineWidth = Number(sizeInput.value);
+          skinArtCtx.beginPath(); skinArtCtx.moveTo(a.x,a.y); skinArtCtx.lineTo(b.x,b.y); skinArtCtx.stroke(); skinArtCtx.restore();
+          // Keep the game texture source synchronized.
+          refreshSkinArt();
+        };
+        skinArtUi.addEventListener('pointerdown', e=>{ drawing=true; lastPoint=pointFromEvent(e); skinArtUi.setPointerCapture(e.pointerId); paint(lastPoint,lastPoint); });
+        skinArtUi.addEventListener('pointermove', e=>{ if(!drawing)return; const pt=pointFromEvent(e); paint(lastPoint,pt); lastPoint=pt; });
+        const stopDraw=()=>{drawing=false;lastPoint=null;};
+        skinArtUi.addEventListener('pointerup',stopDraw); skinArtUi.addEventListener('pointercancel',stopDraw);
+        document.getElementById('skin-art-eraser').addEventListener('click',()=>{erasing=!erasing;document.getElementById('skin-art-eraser').textContent=erasing?'Eraser ON':'Eraser';});
+        document.getElementById('skin-art-clear').addEventListener('click',()=>{skinArtCtx.clearRect(0,0,256,256);refreshSkinArt();});
+      }
+      const customizeDone = document.getElementById('customize-done');
+      if (customizeDone) customizeDone.addEventListener('click', () => showMenuPanel('home-panel'));
+
+      const keys = Object.create(null);
+      window.addEventListener('keydown', function (e) {
+        const code = e.code;
+        keys[code] = true;
+
+        if (code === 'Space') {
+          e.preventDefault();
+          triggerSpaceWaveTrick();
+        }
+        if (code === 'KeyC') {
+          ballCam = !ballCam;
+          updateCamBtn();
+        }
+        if (!e.repeat) {
+        }
+      });
+      window.addEventListener('keyup', function (e) {
+        keys[e.code] = false;
+      });
+
+      window.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        ballCam = !ballCam;
+        updateCamBtn();
+      });
+
+      canvas.addEventListener('pointerdown', function (e) {
+        if (e.button === 0) {
+          triggerLeftClickJumpOrFlip();
+        }
+      });
+
+      function getMoveInput() {
+        let forward = 0;
+        let turn = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) turn += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) turn -= 1;
+        return { forward: forward, turn: turn };
+      }
+
+      function getBigWaveZ(time) {
+        return Math.sin(time * 0.65) * 21;
+      }
+
+      function getWaterHeight(x, z, time) {
+        const baseWave = Math.sin(x * 0.14 + time * 2.2) * 0.24 + Math.cos(z * 0.18 + time * 1.8) * 0.18;
+        const wz = getBigWaveZ(time);
+        const dz = z - wz;
+        const bigWaveSwell = Math.exp(-(dz * dz) / (2 * 2.3 * 2.3)) * 1.85;
+        return baseWave + bigWaveSwell;
+      }
+
+      function isOnBigWave(ent, time) {
+        const waveZ = getBigWaveZ(time);
+        const distZ = Math.abs(ent.pos.z - waveZ);
+        return distZ < 3.4 && ent.pos.y < 3.2;
+      }
+
+      function normalizeAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function triggerLeftClickJumpOrFlip() {
+        if (!playerEntity) return;
+        const p = playerEntity;
+
+        if (p.onWater) {
+          p.vel.y = 11.5;
+          p.onWater = false;
+          p.jumpsUsed = 1;
+        } else if (p.jumpsUsed < 2) {
+          p.jumpsUsed = 2;
+          const inp = getMoveInput();
+          const sinY = Math.sin(p.yaw);
+          const cosY = Math.cos(p.yaw);
+          const rightX = cosY;
+          const rightZ = -sinY;
+
+          const dirX = sinY * inp.forward + rightX * inp.turn;
+          const dirZ = cosY * inp.forward + rightZ * inp.turn;
+          const len = Math.hypot(dirX, dirZ);
+
+          p.vel.y = Math.max(p.vel.y, 4.5) + 6.2;
+
+          if (len > 0.05) {
+            p.vel.x += (dirX / len) * 13.5;
+            p.vel.z += (dirZ / len) * 13.5;
+            p.flipActive = true;
+            p.flipTimer = 0;
+            p.flipDuration = 0.28;
+            p.boardTrickSpin = Math.PI / 2 * (inp.turn >= 0 ? 1 : -1);
+            if (Math.abs(inp.forward) >= Math.abs(inp.turn)) {
+              p.flipAxis.set(1, 0, 0);
+              p.flipDir = inp.forward >= 0 ? -1 : 1; // Swapped: W and S now spin in opposite directions.
+            } else {
+              p.flipAxis.set(0, 0, 1);
+              p.flipDir = inp.turn >= 0 ? -1 : 1;
+            }
+            showTrickPopup('FLIP!');
+          } else {
+            p.flipActive = true;
+            p.flipTimer = 0;
+            p.flipDuration = 0.28;
+            p.boardTrickSpin = Math.PI / 2;
+            p.flipAxis.set(1, 0, 0);
+            p.flipDir = 1;
+          }
+        }
+      }
+
+      function triggerDirectionalAir360(direction) {
+        if (!playerEntity || playerEntity.onWater) return;
+        const p = playerEntity;
+        p.spin360Active = true;
+        p.spin360Timer = 0;
+        p.spin360Duration = 0.28;
+        p.boardTrickSpin = Math.PI / 2 * (direction > 0 ? 1 : -1);
+        // Rotate around the board's local X axis: a forward/backward flip.
+        // W and S use opposite signs so their 360s are visibly reversed.
+        p.spin360Axis.set(1, 0, 0);
+        p.spin360Dir = direction > 0 ? -1 : 1;
+        showTrickPopup(direction > 0 ? 'W: BACK 360°' : 'S: REVERSE 360°');
+      }
+
+      function trigger360Spin(dir) {
+        if (!playerEntity) return;
+        const p = playerEntity;
+        if (p.onWater) return;
+        p.spin360Active = true;
+        p.spin360Timer = 0;
+        p.spin360Duration = 0.28;
+        p.boardTrickSpin = Math.PI / 2 * (dir === 'right' ? 1 : -1);
+
+        if (dir === 'right') {
+          p.spin360Axis.set(0, 0, 1);
+          p.spin360Dir = -1;
+          showTrickPopup('SAĞA 360°');
+        } else if (dir === 'left') {
+          p.spin360Axis.set(0, 0, 1);
+          p.spin360Dir = 1;
+          showTrickPopup('SOLA 360°');
+        }
+      }
+
+      function triggerSpaceWaveTrick() {
+        if (!playerEntity) return;
+        const p = playerEntity;
+        if (isOnBigWave(p, elapsedTime) && p.trickCooldown <= 0) {
+          p.stamina = 100;
+          p.vel.y = 16.5;
+          p.vel.z += Math.cos(elapsedTime * 0.65) * 7.5;
+          p.onWater = false;
+          p.jumpsUsed = 1;
+          p.trickCooldown = 0.65;
+          p.boardTrickSpin = Math.PI / 2;
+          showTrickPopup('TRICK! +100% STAMINA');
+        }
+      }
+
+      const switchTeamBtn = document.getElementById('switch-team-btn');
+      const camModeBtn    = document.getElementById('cam-mode-btn');
+      const resetBtn      = document.getElementById('reset-btn');
+
+      function updateCamBtn() {
+        camModeBtn.textContent = ballCam ? 'Kamera: Top Takip' : 'Kamera: Serbest';
+      }
+
+      switchTeamBtn.addEventListener('click', function () {
+        playerTeam = playerTeam === 'blue' ? 'red' : 'blue';
+        rebuildEntities();
+      });
+
+      camModeBtn.addEventListener('click', function () {
+        ballCam = !ballCam;
+        updateCamBtn();
+      });
+
+      resetBtn.addEventListener('click', function () {
+        blueScore = 0;
+        redScore = 0;
+        blueScoreEl.textContent = '0';
+        redScoreEl.textContent = '0';
+        resetPositions();
+      });
+
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      function updateBot(bot, dt) {
+        const dx = ballState.pos.x - bot.pos.x;
+        const dz = ballState.pos.z - bot.pos.z;
+        const desiredYaw = Math.atan2(dx, dz);
+        const diff = normalizeAngle(desiredYaw - bot.yaw);
+        bot.yaw += THREE.MathUtils.clamp(diff, -2.6 * dt, 2.6 * dt);
+
+        const speed = 15.5;
+        bot.vel.x = THREE.MathUtils.lerp(bot.vel.x, Math.sin(bot.yaw) * speed, 4.0 * dt);
+        bot.vel.z = THREE.MathUtils.lerp(bot.vel.z, Math.cos(bot.yaw) * speed, 4.0 * dt);
+
+        if (bot.onWater && Math.hypot(dx, dz) < 6.5 && Math.random() < 0.02) {
+          bot.vel.y = 10.5;
+          bot.onWater = false;
+        }
+      }
+
+      let lastTime = performance.now();
+      let elapsedTime = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        elapsedTime += dt;
+
+        const wAttr = waterGeo.attributes.position;
+        for (let i = 0; i < wAttr.count; i++) {
+          const bx = waterPosBase[i * 3];
+          const bz = waterPosBase[i * 3 + 2];
+          wAttr.array[i * 3 + 1] = getWaterHeight(bx, bz, elapsedTime);
+        }
+        wAttr.needsUpdate = true;
+        waterGeo.computeVertexNormals();
+
+        const onWaveNow = playerEntity ? isOnBigWave(playerEntity, elapsedTime) : false;
+        if (onWaveNow) {
+          waveBanner.textContent = 'BÜYÜK DALGA ÜSTÜNDESİN: [SPACE] İLE TRICK AT!';
+          waveBanner.classList.add('ready');
+        } else {
+          waveBanner.textContent = 'BÜYÜK DALGA HAREKETTE — DALGAYA GİR VE [SPACE] BAS';
+          waveBanner.classList.remove('ready');
+        }
+
+        if (trickPopupTimer > 0) {
+          trickPopupTimer -= dt;
+          if (trickPopupTimer <= 0) trickPopup.classList.remove('show');
+        }
+
+        for (let i = 0; i < entities.length; i++) {
+          const ent = entities[i];
+          if (ent.trickCooldown > 0) ent.trickCooldown -= dt;
+
+          const shiftHeld = ent.isPlayer && (keys['ShiftLeft'] || keys['ShiftRight']);
+          const qHeld = ent.isPlayer && keys['KeyQ'];
+          const eHeld = ent.isPlayer && keys['KeyE'];
+
+          if (ent.isPlayer) {
+            const inp = getMoveInput();
+            const forward = inp.forward;
+            const turn = inp.turn;
+
+            if (ent.onWater) {
+              // W / S açıyı sıfıra veya 180'e zorlamaz; dönüş A / D ile yapılır
+
+              // A / D ile serbest dönüş
+              ent.yaw = normalizeAngle(ent.yaw - turn * 3.0 * dt);
+
+              // Keep the input sign: W accelerates forward, S accelerates backward.
+              let accel = forward * 30;
+              let maxSpeed = 20.0;
+
+              if (shiftHeld && ent.stamina > 0) {
+                // Boost follows the chosen direction; with no W/S input it boosts forward.
+                accel += forward * 20 + (forward === 0 ? 16 : 0);
+                maxSpeed = 29.5;
+                ent.stamina = Math.max(0, ent.stamina - 34 * dt);
+                ent.visual.boostFlame.visible = true;
+              } else {
+                ent.stamina = Math.min(100, ent.stamina + 14 * dt);
+                ent.visual.boostFlame.visible = false;
+              }
+
+              const fwdX = Math.sin(ent.yaw);
+              const fwdZ = Math.cos(ent.yaw);
+              ent.vel.x += fwdX * accel * dt;
+              ent.vel.z += fwdZ * accel * dt;
+
+              ent.vel.x *= Math.pow(0.28, dt);
+              ent.vel.z *= Math.pow(0.28, dt);
+
+              const horizSpeed = Math.hypot(ent.vel.x, ent.vel.z);
+              if (horizSpeed > maxSpeed) {
+                const scale = maxSpeed / horizSpeed;
+                ent.vel.x *= scale;
+                ent.vel.z *= scale;
+              }
+
+              ent.pitch = THREE.MathUtils.lerp(ent.pitch, -0.06, 10 * dt);
+              ent.roll  = THREE.MathUtils.lerp(ent.roll, -turn * 0.22, 10 * dt);
+            } else {
+              // Havada W / S açıyı sıfıra veya 180'e zorlamaz; pitch A / D ile yaw
+
+              ent.yaw = normalizeAngle(ent.yaw - turn * 2.6 * dt);
+              ent.pitch = THREE.MathUtils.clamp(ent.pitch - forward * 2.2 * dt, -1.15, 1.15);
+
+              let airRollInput = 0;
+              if (qHeld) airRollInput -= 1;
+              if (eHeld) airRollInput += 1;
+              if (shiftHeld && !qHeld && !eHeld) airRollInput += turn;
+
+              if (Math.abs(airRollInput) > 0.01) {
+                ent.roll += airRollInput * 5.2 * dt;
+              } else {
+                ent.roll = THREE.MathUtils.lerp(ent.roll, 0, 5 * dt);
+              }
+
+              if (shiftHeld && ent.stamina > 0) {
+                ent.vel.x += Math.sin(ent.yaw) * 22 * dt;
+                ent.vel.z += Math.cos(ent.yaw) * 22 * dt;
+                // Strong upward thrust overcomes gravity, allowing sustained flight
+                // while stamina remains. Vertical speed is capped for controllable flight.
+                ent.vel.y = Math.min(ent.vel.y + 38.0 * dt, 13.0);
+                ent.stamina = Math.max(0, ent.stamina - 36 * dt);
+                ent.visual.boostFlame.visible = true;
+              } else {
+                ent.stamina = Math.min(100, ent.stamina + 8 * dt);
+                ent.visual.boostFlame.visible = false;
+              }
+
+              ent.vel.y -= 24.0 * dt;
+              ent.vel.x *= Math.pow(0.85, dt);
+              ent.vel.z *= Math.pow(0.85, dt);
+            }
+          } else {
+            updateBot(ent, dt);
+            ent.vel.y -= 22.0 * dt;
+          }
+
+          ent.pos.addScaledVector(ent.vel, dt);
+
+          const halfW = ARENA_W / 2 - 2.2;
+          const halfD = ARENA_D / 2 - 2.0;
+          if (ent.pos.x < -halfW) { ent.pos.x = -halfW; ent.vel.x = Math.abs(ent.vel.x) * 0.5; }
+          if (ent.pos.x >  halfW) { ent.pos.x =  halfW; ent.vel.x = -Math.abs(ent.vel.x) * 0.5; }
+          if (ent.pos.z < -halfD) { ent.pos.z = -halfD; ent.vel.z = Math.abs(ent.vel.z) * 0.5; }
+          if (ent.pos.z >  halfD) { ent.pos.z =  halfD; ent.vel.z = -Math.abs(ent.vel.z) * 0.5; }
+
+          const waveBonus = isOnBigWave(ent, elapsedTime) ? 0.85 : 0;
+          const surfaceY = getWaterHeight(ent.pos.x, ent.pos.z, elapsedTime) + waveBonus;
+          if (ent.pos.y <= surfaceY && ent.vel.y <= 0) {
+            ent.pos.y = surfaceY;
+            ent.vel.y = 0;
+            ent.onWater = true;
+            ent.jumpsUsed = 0;
+            ent.flipActive = false;
+            ent.spin360Active = false;
+            ent.airSpinX = 0;
+            ent.airSpinZ = 0;
+            ent.boardTrickSpin = 0;
+            ent.boardTrickAngle = 0;
+            ent.visual.board.rotation.set(0, 0, 0);
+            ent.visual.bodyPivot.rotation.set(0, Math.PI / 2, 0);
+          } else if (ent.pos.y > surfaceY + 0.12) {
+            ent.onWater = false;
+          }
+
+          // Free aerial rotation: W/S rotate around local X, Q/E around local Z.
+          // Opposite keys always have opposite signs; holding a key keeps rotating.
+          if (ent === playerEntity && !ent.onWater) {
+            const spinSpeed = 5.5;
+            if (keys['KeyW']) ent.airSpinX -= spinSpeed * dt;
+            if (keys['KeyS']) ent.airSpinX += spinSpeed * dt;
+            if (keys['KeyQ']) ent.airSpinZ -= spinSpeed * dt;
+            if (keys['KeyE']) ent.airSpinZ += spinSpeed * dt;
+          }
+
+          const toBall = ballState.pos.clone().sub(ent.pos);
+          toBall.y -= 1.0;
+          const dist = toBall.length();
+          const minDist = ballRadius + 1.35;
+          if (dist < minDist && dist > 0.0001) {
+            const normal = toBall.normalize();
+            ballState.pos.copy(ent.pos).add(new THREE.Vector3(0, 1.0, 0)).addScaledVector(normal, minDist + 0.04);
+            const hitPower = Math.max(14, ent.vel.length() * 1.45);
+            ballState.vel.copy(normal).multiplyScalar(hitPower);
+            ballState.vel.y = Math.max(ballState.vel.y, 7.5);
+          }
+
+          ent.visual.root.position.copy(ent.pos);
+          ent.visual.root.rotation.order = 'YXZ';
+          ent.visual.root.rotation.y = ent.yaw;
+          ent.visual.root.rotation.x = ent.pitch;
+          ent.visual.root.rotation.z = ent.roll;
+
+          // Keep the board beneath the rider and animate a surfer's crouched stance.
+          const airborne = !ent.onWater;
+          const tricking = ent.flipActive || ent.spin360Active ||
+            (Math.abs(ent.airSpinX) + Math.abs(ent.airSpinZ) > 0.08);
+          const kneeBend = airborne ? (tricking ? 0.32 : 0.28) : 0.22;
+          const kneePulse = tricking ? Math.sin(elapsedTime * 18) * 0.025 : 0;
+          ent.visual.leftLegPivot.rotation.x = kneeBend + kneePulse;
+          ent.visual.rightLegPivot.rotation.x = kneeBend - kneePulse;
+          ent.visual.bodyPivot.position.y = 0.25 - (airborne ? 0.04 : 0);
+
+          // Preserve the sideways trick-turn animation.
+          if (airborne && Math.abs(ent.boardTrickSpin) > 0.001) {
+            const spinStep = Math.sign(ent.boardTrickSpin) *
+              Math.min(Math.abs(ent.boardTrickSpin), 12 * dt);
+            ent.boardTrickAngle += spinStep;
+            ent.boardTrickSpin -= spinStep;
+          } else if (!airborne || Math.abs(ent.boardTrickSpin) <= 0.001) {
+            ent.boardTrickAngle = THREE.MathUtils.damp(ent.boardTrickAngle, 0, 6, dt);
+          }
+
+          // Trick spins and normal aerial steering are shared by the rider and board.
+          let sharedSpinX = 0;
+          let sharedSpinZ = 0;
+          if (airborne && ent.spin360Active) {
+            ent.spin360Timer += dt;
+            const prog = Math.min(1, ent.spin360Timer / ent.spin360Duration);
+            const angle = prog * Math.PI * 2 * ent.spin360Dir;
+            sharedSpinX = ent.spin360Axis.x * angle;
+            sharedSpinZ = ent.spin360Axis.z * angle;
+            if (prog >= 1) ent.spin360Active = false;
+          } else if (airborne && ent.flipActive) {
+            ent.flipTimer += dt;
+            const prog = Math.min(1, ent.flipTimer / ent.flipDuration);
+            const angle = prog * Math.PI * 2 * ent.flipDir;
+            sharedSpinX = ent.flipAxis.x * angle;
+            sharedSpinZ = ent.flipAxis.z * angle;
+            if (prog >= 1) ent.flipActive = false;
+          } else if (airborne) {
+            sharedSpinX = ent.airSpinX || 0;
+            sharedSpinZ = ent.airSpinZ || 0;
+          }
+
+          // Both stay aligned during jumps; on-water steering stays unchanged.
+          const sidewaysTurn = airborne ? ent.boardTrickAngle : 0;
+          ent.visual.bodyPivot.rotation.set(
+            sharedSpinX, Math.PI / 2 + sidewaysTurn, sharedSpinZ
+          );
+          ent.visual.board.rotation.set(
+            sharedSpinX, sidewaysTurn, sharedSpinZ
+          );
+
+          const sway = Math.sin(elapsedTime * 7 + ent.pos.x) * 0.14;
+          ent.visual.leftArmPivot.rotation.z = 0.25 + sway;
+          ent.visual.rightArmPivot.rotation.z = -0.25 - sway;
+        }
+
+        ballState.vel.y -= 18.5 * dt;
+        ballState.vel.multiplyScalar(Math.pow(0.86, dt));
+        ballState.pos.addScaledVector(ballState.vel, dt);
+
+        const ballWaterY = getWaterHeight(ballState.pos.x, ballState.pos.z, elapsedTime) + ballRadius;
+        if (ballState.pos.y < ballWaterY) {
+          ballState.pos.y = ballWaterY;
+          ballState.vel.y = Math.abs(ballState.vel.y) * 0.72 + 1.5;
+        }
+
+        if (Math.abs(ballState.pos.z) < 5.0 && ballState.pos.y < 5.2) {
+          if (ballState.pos.x > ARENA_W / 2 - 1.2) {
+            blueScore += 1;
+            blueScoreEl.textContent = String(blueScore);
+            showTrickPopup('MAVİ TAKIM GOL!');
+            resetPositions();
+          } else if (ballState.pos.x < -ARENA_W / 2 + 1.2) {
+            redScore += 1;
+            redScoreEl.textContent = String(redScore);
+            showTrickPopup('KIRMIZI TAKIM GOL!');
+            resetPositions();
+          }
+        }
+
+        const bLimX = ARENA_W / 2 - ballRadius - 0.6;
+        const bLimZ = ARENA_D / 2 - ballRadius - 0.6;
+        if (ballState.pos.x < -bLimX) { ballState.pos.x = -bLimX; ballState.vel.x = Math.abs(ballState.vel.x) * 0.82; }
+        if (ballState.pos.x >  bLimX) { ballState.pos.x =  bLimX; ballState.vel.x = -Math.abs(ballState.vel.x) * 0.82; }
+        if (ballState.pos.z < -bLimZ) { ballState.pos.z = -bLimZ; ballState.vel.z = Math.abs(ballState.vel.z) * 0.82; }
+        if (ballState.pos.z >  bLimZ) { ballState.pos.z =  bLimZ; ballState.vel.z = -Math.abs(ballState.vel.z) * 0.82; }
+
+        ballMesh.position.copy(ballState.pos);
+        ballMesh.rotation.x += ballState.vel.z * dt * 0.35;
+        ballMesh.rotation.z -= ballState.vel.x * dt * 0.35;
+
+        if (playerEntity) {
+          const sPct = Math.round(playerEntity.stamina);
+          staminaVal.textContent = sPct + '%';
+          staminaFill.style.width = sPct + '%';
+        }
+
+        if (playerEntity) {
+          if (ballCam) {
+            const toBall = ballState.pos.clone().sub(playerEntity.pos).setY(0).normalize();
+            const desiredCam = playerEntity.pos.clone()
+              .addScaledVector(toBall, -11.5)
+              .add(new THREE.Vector3(0, 6.2, 0));
+            camera.position.lerp(desiredCam, 7 * dt);
+            camera.lookAt(ballState.pos.clone().add(new THREE.Vector3(0, 1.0, 0)));
+          } else {
+            const backX = -Math.sin(playerEntity.yaw) * 10.5;
+            const backZ = -Math.cos(playerEntity.yaw) * 10.5;
+            const desiredCam = new THREE.Vector3(
+              playerEntity.pos.x + backX,
+              playerEntity.pos.y + 5.6,
+              playerEntity.pos.z + backZ
+            );
+            camera.position.lerp(desiredCam, 8.5 * dt);
+            camera.lookAt(
+              playerEntity.pos.x + Math.sin(playerEntity.yaw) * 6.0,
+              playerEntity.pos.y + 1.8,
+              playerEntity.pos.z + Math.cos(playerEntity.yaw) * 6.0
+            );
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
